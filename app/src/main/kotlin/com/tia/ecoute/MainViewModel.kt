@@ -36,13 +36,15 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import com.tia.ecoute.data.key
 import kotlin.random.Random
 
 /** Écrans de détail (liste de titres avec en-tête). */
 sealed class Detail {
     data class Album(val id: Long, val name: String) : Detail()
     data class Artist(val name: String) : Detail()
-    data class Folder(val name: String) : Detail()
+    data class Folder(val path: String, val name: String) : Detail()
     data class PlaylistD(val id: Long) : Detail()
     object Favorites : Detail()
     object MostPlayed : Detail()
@@ -67,19 +69,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var hiddenIds by mutableStateOf(prefs.hiddenIds())
         private set
     val tracks: List<Track> by derivedStateOf {
-        rawTracks.filter { it.folder !in hiddenFolders && it.id !in hiddenIds }
+        rawTracks.filter { it.durationMs >= minDurationSec * 1000L && it.folderPath !in hiddenFolders && it.id !in hiddenIds }
     }
     val hiddenTracks: List<Track> by derivedStateOf { rawTracks.filter { it.id in hiddenIds } }
-    val allFolders: List<Pair<String, Int>> by derivedStateOf {
-        rawTracks.groupBy { it.folder }.map { it.key to it.value.size }.sortedBy { it.first.lowercase() }
+    val allFolders: List<FolderInfo> by derivedStateOf {
+        rawTracks.groupBy { it.folderPath }
+            .map { FolderInfo(File(it.key).name.ifEmpty { it.key }, it.key, it.value) }
+            .sortedBy { it.name.lowercase() }
     }
+    private val byKey by derivedStateOf { rawTracks.associateBy { it.key() } }
     var minDurationSec by mutableIntStateOf(prefs.minDurationSec)
         private set
 
     private val byId by derivedStateOf { tracks.associateBy { it.id } }
 
     var query by mutableStateOf("")
-    var sort by mutableStateOf(SortMode.TITLE)
+    var sort by mutableStateOf(
+        SortMode.values().firstOrNull { it.name == prefs.sortMode } ?: SortMode.TITLE
+    )
+        private set
+    var libSub by mutableIntStateOf(prefs.libSub)
+        private set
+
+    fun updateSort(m: SortMode) { sort = m; prefs.sortMode = m.name }
+    fun updateLibSub(i: Int) { libSub = i; prefs.libSub = i }
 
     val visibleTracks by derivedStateOf {
         val q = query.trim().lowercase()
@@ -103,7 +116,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         tracks.groupBy { it.artist }.map { ArtistInfo(it.key, it.value) }.sortedBy { it.name.lowercase() }
     }
     val folders: List<FolderInfo> by derivedStateOf {
-        tracks.groupBy { it.folder }.map { FolderInfo(it.key, it.value) }.sortedBy { it.name.lowercase() }
+        tracks.groupBy { it.folderPath }
+            .map { FolderInfo(File(it.key).name.ifEmpty { it.key }, it.key, it.value) }
+            .sortedBy { it.name.lowercase() }
     }
 
     // ---------------------------------------------------------------- Favoris, playlists, stats
@@ -135,11 +150,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var durationMs by mutableLongStateOf(0L)
         private set
-    var shuffle by mutableStateOf(false)
+    var shuffle by mutableStateOf(prefs.shuffle)
         private set
-    var repeatMode by mutableIntStateOf(Player.REPEAT_MODE_OFF)
+    var repeatMode by mutableIntStateOf(prefs.repeat)
         private set
-    var speed by mutableFloatStateOf(1f)
+    var speed by mutableFloatStateOf(prefs.speed)
         private set
     var queueIds by mutableStateOf<List<Long>>(emptyList())
         private set
@@ -155,7 +170,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var sleepJob: Job? = null
 
     // ---------------------------------------------------------------- État de l'interface
-    var tab by mutableIntStateOf(0)
+    var tab by mutableIntStateOf(prefs.tab)
+
+    fun selectTab(i: Int) { tab = i; detail = null; prefs.tab = i }
     var detail by mutableStateOf<Detail?>(null)
     var nowPlayingOpen by mutableStateOf(false)
     var showQueue by mutableStateOf(false)
@@ -232,6 +249,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         hiddenFolders = if (hidden) hiddenFolders + name else hiddenFolders - name
         prefs.saveHiddenFolders(hiddenFolders)
     }
+    // ---------------------------------------------------------------- Suppression de fichiers
+    var deleteTargets by mutableStateOf<List<Track>>(emptyList())
+        private set
+    var deleter: ((List<Track>) -> Unit)? = null
+    var pickerPlaylist by mutableStateOf<Long?>(null)
+
+    fun askDelete(t: Track) { deleteTargets = listOf(t) }
+    fun cancelDelete() { deleteTargets = emptyList() }
+    fun confirmDelete() {
+        val l = deleteTargets
+        deleteTargets = emptyList()
+        if (l.isNotEmpty()) deleter?.invoke(l)
+    }
+
+    /** Appelé quand Android a réellement supprimé les fichiers. */
+    fun onFilesDeleted(ids: Set<Long>) {
+        controller?.let { c ->
+            for (i in c.mediaItemCount - 1 downTo 0) {
+                val id = c.getMediaItemAt(i).mediaId.toLongOrNull()
+                if (id != null && id in ids) c.removeMediaItem(i)
+            }
+        }
+        favorites = favorites - ids
+        prefs.saveFavorites(favorites)
+        playlists = playlists.map { p ->
+            val ks = keysOf(p)
+            val keep = p.trackIds.indices.filter { p.trackIds[it] !in ids }
+            p.copy(trackIds = keep.map { p.trackIds[it] }, keys = keep.map { ks[it] })
+        }
+        prefs.savePlaylists(playlists)
+        hiddenIds = hiddenIds - ids
+        prefs.saveHiddenIds(hiddenIds)
+        rawTracks = rawTracks.filter { it.id !in ids }
+        refresh()
+    }
+
     fun hideTrack(id: Long) {
         hiddenIds = hiddenIds + id
         prefs.saveHiddenIds(hiddenIds)
@@ -267,14 +320,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
             shuffle = shuffleModeEnabled
+            prefs.shuffle = shuffleModeEnabled
         }
 
         override fun onRepeatModeChanged(mode: Int) {
             repeatMode = mode
+            prefs.repeat = mode
         }
 
         override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
             speed = playbackParameters.speed
+            prefs.speed = playbackParameters.speed
         }
     }
 
@@ -310,6 +366,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 controller = c
                 c.addListener(listener)
                 attachFx()
+                c.setPlaybackSpeed(prefs.speed)
+                c.shuffleModeEnabled = prefs.shuffle
+                c.repeatMode = prefs.repeat
                 syncAll()
                 tryRestore()
             } catch (_: Exception) {
@@ -391,7 +450,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!hasPermission) return
         viewModelScope.launch {
             loading = rawTracks.isEmpty()
-            val list = withContext(Dispatchers.IO) { MediaScanner.scan(ctx, prefs.minDurationSec * 1000L) }
+            val list = withContext(Dispatchers.IO) { MediaScanner.scan(ctx, 1000L) }
             if (list != rawTracks) rawTracks = list
             loading = false
             tryRestore()
@@ -527,24 +586,51 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         prefs.saveFavorites(favorites)
     }
 
-    fun createPlaylist(name: String, firstTrackId: Long? = null): Long {
+    fun createPlaylist(name: String, first: Track? = null): Long {
         val id = System.currentTimeMillis()
         val clean = name.trim().ifEmpty { "Ma playlist" }
-        playlists = playlists + Playlist(id, clean, listOfNotNull(firstTrackId))
+        playlists = playlists + Playlist(id, clean, listOfNotNull(first?.id), listOfNotNull(first?.key()))
         prefs.savePlaylists(playlists)
         return id
     }
 
-    fun addToPlaylist(playlistId: Long, trackId: Long) {
-        playlists = playlists.map {
-            if (it.id == playlistId && trackId !in it.trackIds) it.copy(trackIds = it.trackIds + trackId) else it
+    private fun keysOf(p: Playlist): List<String> =
+        if (p.keys.size == p.trackIds.size) p.keys
+        else p.trackIds.map { id -> byId[id]?.key() ?: "" }
+
+    fun addToPlaylist(playlistId: Long, t: Track) = addManyToPlaylist(playlistId, listOf(t))
+
+    fun addManyToPlaylist(playlistId: Long, list: List<Track>) {
+        playlists = playlists.map { p ->
+            if (p.id != playlistId) {
+                p
+            } else {
+                val ks = keysOf(p).toMutableList()
+                val ids = p.trackIds.toMutableList()
+                list.forEach { t ->
+                    if (t.id !in ids) {
+                        ids.add(t.id)
+                        ks.add(t.key())
+                    }
+                }
+                p.copy(trackIds = ids, keys = ks)
+            }
         }
         prefs.savePlaylists(playlists)
     }
 
     fun removeFromPlaylist(playlistId: Long, trackId: Long) {
-        playlists = playlists.map {
-            if (it.id == playlistId) it.copy(trackIds = it.trackIds.filter { id -> id != trackId }) else it
+        playlists = playlists.map { p ->
+            if (p.id != playlistId) {
+                p
+            } else {
+                val ks = keysOf(p)
+                val idx = p.trackIds.indexOf(trackId)
+                if (idx < 0) p else p.copy(
+                    trackIds = p.trackIds.filterIndexed { i, _ -> i != idx },
+                    keys = ks.filterIndexed { i, _ -> i != idx }
+                )
+            }
         }
         prefs.savePlaylists(playlists)
     }
@@ -559,7 +645,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         prefs.savePlaylists(playlists)
     }
 
-    fun playlistTracks(p: Playlist): List<Track> = p.trackIds.mapNotNull { byId[it] }
+    /** Retrouve les titres d'une playlist, par identifiant puis, à défaut, par empreinte (titre/artiste/durée). */
+    fun playlistTracks(p: Playlist): List<Track> =
+        p.trackIds.mapIndexedNotNull { i, id ->
+            byId[id] ?: p.keys.getOrNull(i)?.let { k -> byKey[k]?.takeIf { it.id in byId } }
+        }
 
     override fun onCleared() {
         persist()

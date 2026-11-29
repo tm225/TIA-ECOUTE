@@ -53,7 +53,8 @@ object MediaScanner {
                     val artist = if (rawArtist.isNullOrBlank() || rawArtist == "<unknown>") "Artiste inconnu" else rawArtist
                     val rawAlbum = c.getString(iAlbum)
                     val album = if (rawAlbum.isNullOrBlank() || rawAlbum == "<unknown>") "Album inconnu" else rawAlbum
-                    val folder = path?.let { File(it).parentFile?.name } ?: "Inconnu"
+                    val folderPath = path?.let { File(it).parent } ?: "Inconnu"
+                    val folder = File(folderPath).name.ifEmpty { "Inconnu" }
                     out.add(
                         Track(
                             id = id,
@@ -64,7 +65,8 @@ object MediaScanner {
                             durationMs = c.getLong(iDur),
                             uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id),
                             dateAdded = c.getLong(iAdded),
-                            folder = folder
+                            folder = folder,
+                            folderPath = folderPath
                         )
                     )
                 }

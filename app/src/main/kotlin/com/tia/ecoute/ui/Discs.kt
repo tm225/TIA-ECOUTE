@@ -15,11 +15,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -61,8 +65,11 @@ import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-val discStyleNames = listOf("Vinyle réaliste", "Platine", "CD", "Cassette", "Pochette & vinyle", "Néon radial")
-val discStyleEmoji = listOf("🎵", "🎛", "💿", "📼", "🗂", "✨")
+val discStyleNames = listOf(
+    "Vinyle réaliste", "Platine", "CD", "Cassette", "Pochette & vinyle", "Néon radial",
+    "Vinyle couleur", "Boombox rétro", "Ondes sonores", "Orbes lumineux", "Lecteur classique"
+)
+val discStyleEmoji = listOf("🎵", "🎛", "💿", "📼", "🗂", "✨", "🌈", "📻", "🌊", "🔮", "🎧")
 
 private const val TAU = 6.2831855f
 
@@ -152,7 +159,8 @@ fun VinylCore(
     angle: FloatState,
     energy: FloatState,
     modifier: Modifier = Modifier,
-    glow: Boolean = true
+    glow: Boolean = true,
+    colored: Boolean = false
 ) {
     Box(
         modifier.graphicsLayer {
@@ -179,7 +187,14 @@ fun VinylCore(
         ) {
             Canvas(Modifier.fillMaxSize()) {
                 val r = size.minDimension / 2f
-                drawCircle(Brush.radialGradient(listOf(Color(0xFF1A1A20), Color(0xFF070709)), center, r), r)
+                drawCircle(
+                    Brush.radialGradient(
+                        if (colored) listOf(accent.copy(alpha = 0.95f), lerp(accent, Color.Black, 0.65f))
+                        else listOf(Color(0xFF1A1A20), Color(0xFF070709)),
+                        center, r
+                    ),
+                    r
+                )
                 var k = 0
                 var rr = r * 0.975f
                 while (rr > r * 0.40f) {
@@ -438,6 +453,169 @@ fun NeonStyle(vm: MainViewModel, track: Track?, accent: Color, energy: FloatStat
     }
 }
 
+// ===================================================================== Boombox rétro
+
+@Composable
+fun BoomboxStyle(vm: MainViewModel, track: Track?, accent: Color, energy: FloatState, modifier: Modifier) {
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val w = maxWidth
+        val h = w * 0.62f
+        val shape = RoundedCornerShape(22.dp)
+        Box(
+            Modifier
+                .size(w, h)
+                .shadow(18.dp, shape, ambientColor = accent, spotColor = accent)
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(Color(0xFF3A3548), Color(0xFF17141F))))
+                .border(1.dp, Color.White.copy(alpha = 0.15f), shape)
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val ww = size.width
+                val hh = size.height
+                drawRoundRect(Color(0xFF0D0B12), Offset(ww * 0.2f, hh * 0.03f), androidx.compose.ui.geometry.Size(ww * 0.6f, hh * 0.06f), CornerRadius(hh * 0.03f))
+                listOf(ww * 0.20f, ww * 0.80f).forEach { x ->
+                    val c = Offset(x, hh * 0.54f)
+                    val e = energy.floatValue
+                    val rr = hh * 0.27f
+                    drawCircle(Color(0xFF0B0911), rr * 1.1f, c)
+                    drawCircle(Brush.radialGradient(listOf(Color(0xFF6C6A78), Color(0xFF26232F)), c, rr), rr * (1f + 0.05f * e), c)
+                    drawCircle(accent.copy(alpha = 0.35f + 0.5f * e), rr * 0.45f * (1f + 0.14f * e), c)
+                    drawCircle(Color(0xFF111018), rr * 0.16f, c)
+                }
+            }
+            Column(
+                Modifier
+                    .align(Alignment.Center)
+                    .size(w * 0.26f, h * 0.62f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF0B1A14))
+                    .padding(6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                TrackArt(track, Modifier.size(w * 0.17f), RoundedCornerShape(8.dp))
+                Text(track?.title ?: "TIA", color = Color(0xFF7CFFB2), fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                Text(fmt(vm.positionMs), color = Color(0xFF7CFFB2), fontSize = 10.sp)
+            }
+        }
+    }
+}
+
+// ===================================================================== Ondes sonores
+
+@Composable
+fun RipplesStyle(vm: MainViewModel, track: Track?, accent: Color, energy: FloatState, modifier: Modifier) {
+    val time = rememberClock(vm.isPlaying)
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val r = size.minDimension / 2f
+            for (k in 0 until 5) {
+                val ph = (time.floatValue * 0.35f * (0.6f + energy.floatValue) + k / 5f) % 1f
+                val rad = r * (0.32f + 0.68f * ph)
+                drawCircle(
+                    lerp(accent, Cyan, ph).copy(alpha = ((1f - ph) * (0.25f + 0.6f * energy.floatValue)).coerceIn(0f, 1f)),
+                    rad,
+                    style = Stroke(r * 0.02f * (1.2f - ph))
+                )
+            }
+        }
+        TrackArt(
+            track,
+            Modifier.fillMaxSize(0.52f).graphicsLayer {
+                val s = 1f + 0.05f * energy.floatValue
+                scaleX = s
+                scaleY = s
+            },
+            CircleShape
+        )
+    }
+}
+
+// ===================================================================== Orbes lumineux
+
+@Composable
+fun OrbsStyle(vm: MainViewModel, track: Track?, accent: Color, energy: FloatState, modifier: Modifier) {
+    val time = rememberClock(vm.isPlaying)
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val r = size.minDimension / 2f
+            val cols = listOf(Magenta, Cyan, Orange, Violet, Blue, Yellow)
+            for (k in 0 until 6) {
+                val a = time.floatValue * (0.35f + k * 0.09f) + k * 1.05f
+                val d = r * (0.45f + 0.18f * sin(time.floatValue * 0.7f + k))
+                val c = center + Offset(cos(a) * d, sin(a * 1.2f) * d)
+                val rad = r * (0.20f + 0.012f * k + 0.10f * energy.floatValue)
+                drawCircle(Brush.radialGradient(listOf(cols[k].copy(alpha = 0.85f), Color.Transparent), c, rad), rad, c)
+            }
+        }
+        TrackArt(
+            track,
+            Modifier.fillMaxSize(0.46f).graphicsLayer {
+                val s = 1f + 0.04f * energy.floatValue
+                scaleX = s
+                scaleY = s
+            },
+            RoundedCornerShape(28.dp)
+        )
+    }
+}
+
+// ===================================================================== Lecteur classique (molette)
+
+@Composable
+fun ClassicPlayerStyle(vm: MainViewModel, track: Track?, accent: Color, energy: FloatState, modifier: Modifier) {
+    val spin = rememberSpin(vm.isPlaying, 90f)
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val dh = maxHeight
+        val dw = dh * 0.62f
+        val shape = RoundedCornerShape(26.dp)
+        Box(
+            Modifier
+                .size(dw, dh)
+                .shadow(16.dp, shape, ambientColor = accent, spotColor = accent)
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(Color(0xFFF1F3F8), Color(0xFFB4B9C6))))
+                .border(1.dp, Color.White.copy(alpha = 0.6f), shape)
+        ) {
+            Row(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = dh * 0.05f)
+                    .fillMaxWidth(0.86f)
+                    .height(dh * 0.40f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF16305C), Color(0xFF0B1730))))
+                    .padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TrackArt(track, Modifier.size(dh * 0.18f), RoundedCornerShape(6.dp))
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(track?.title ?: "TIA ECOUTE", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(track?.artist ?: "", color = Color(0xFF9FB7E8), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(6.dp))
+                    Canvas(Modifier.fillMaxWidth().height(5.dp)) {
+                        val f = (vm.positionMs.toFloat() / max(1L, vm.durationMs).toFloat()).coerceIn(0f, 1f)
+                        drawRoundRect(Color.White.copy(alpha = 0.2f), Offset.Zero, size, CornerRadius(size.height / 2f))
+                        drawRoundRect(Cyan, Offset.Zero, androidx.compose.ui.geometry.Size(size.width * f, size.height), CornerRadius(size.height / 2f))
+                    }
+                }
+            }
+            Canvas(Modifier.fillMaxSize()) {
+                val ww = size.width
+                val hh = size.height
+                val c = Offset(ww / 2f, hh * 0.72f)
+                val r = ww * 0.40f
+                drawCircle(Brush.radialGradient(listOf(Color(0xFFFFFFFF), Color(0xFFD4D8E2)), c, r), r, c)
+                drawCircle(Color(0xFF9AA0AE), r, c, style = Stroke(2f))
+                drawCircle(Brush.radialGradient(listOf(Color(0xFFEDEFF5), Color(0xFFC3C8D4)), c, r * 0.38f), r * 0.38f, c)
+                drawCircle(Color(0xFF9AA0AE), r * 0.38f, c, style = Stroke(2f))
+                val a = spin.floatValue * 0.0174533f
+                drawCircle(accent.copy(alpha = 0.55f + 0.4f * energy.floatValue), ww * 0.018f, c + Offset(cos(a) * r * 0.69f, sin(a) * r * 0.69f))
+            }
+        }
+    }
+}
+
 // ===================================================================== Sélecteur
 
 @Composable
@@ -448,6 +626,11 @@ fun DiscView(vm: MainViewModel, track: Track?, accent: Color, energy: FloatState
         3 -> CassetteStyle(vm, track, accent, energy, modifier)
         4 -> SleeveStyle(vm, track, accent, energy, modifier)
         5 -> NeonStyle(vm, track, accent, energy, modifier)
+        6 -> VinylCore(track, accent, rememberSpin(vm.isPlaying), energy, modifier, colored = true)
+        7 -> BoomboxStyle(vm, track, accent, energy, modifier)
+        8 -> RipplesStyle(vm, track, accent, energy, modifier)
+        9 -> OrbsStyle(vm, track, accent, energy, modifier)
+        10 -> ClassicPlayerStyle(vm, track, accent, energy, modifier)
         else -> VinylCore(track, accent, rememberSpin(vm.isPlaying), energy, modifier)
     }
 }
@@ -459,7 +642,7 @@ fun DiscStyleSheet(vm: MainViewModel) {
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = SheetBg
     ) {
-        Column(Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 6.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp, vertical = 6.dp)) {
             Text("Design du lecteur", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.padding(bottom = 8.dp))
             discStyleNames.indices.chunked(2).forEach { pair ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

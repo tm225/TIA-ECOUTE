@@ -37,10 +37,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -120,7 +124,10 @@ fun QueueSheet(vm: MainViewModel) {
                             }
                             if (cur) PlayingBars(Modifier.padding(horizontal = 6.dp), Cyan, vm.isPlaying)
                             IconButton(onClick = { vm.removeFromQueue(i) }) {
-                                Icon(Icons.Rounded.Close, "Retirer", tint = TextLo)
+                                Icon(Icons.Rounded.Close, "Retirer de la file", tint = TextLo)
+                            }
+                            IconButton(onClick = { vm.askDelete(t) }) {
+                                Icon(Icons.Rounded.Delete, "Supprimer le fichier", tint = Orange)
                             }
                         }
                     }
@@ -323,7 +330,7 @@ fun PlaylistPickerDialog(vm: MainViewModel, track: Track) {
             initial = "",
             confirmLabel = "Créer et ajouter",
             onDismiss = { creating = false },
-            onConfirm = { vm.createPlaylist(it, track.id); creating = false; vm.playlistTarget = null }
+            onConfirm = { vm.createPlaylist(it, track); creating = false; vm.playlistTarget = null }
         )
         return
     }
@@ -350,7 +357,7 @@ fun PlaylistPickerDialog(vm: MainViewModel, track: Track) {
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .clickable { vm.addToPlaylist(p.id, track.id); vm.playlistTarget = null }
+                            .clickable { vm.addToPlaylist(p.id, track); vm.playlistTarget = null }
                             .padding(vertical = 12.dp, horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -454,6 +461,114 @@ fun Splash(onDone: () -> Unit) {
                 color = TextLo, fontSize = 14.sp,
                 modifier = Modifier.graphicsLayer { alpha = (reveal.value / name.length) }
             )
+        }
+    }
+}
+
+
+// ===================================================================== SUPPRESSION
+
+@Composable
+fun DeleteDialog(vm: MainViewModel) {
+    val t = vm.deleteTargets
+    AlertDialog(
+        onDismissRequest = { vm.cancelDelete() },
+        containerColor = dialogBg,
+        title = { Text("Supprimer du téléphone ?", color = Color.White, fontWeight = FontWeight.Bold) },
+        text = {
+            Text(
+                if (t.size == 1) "« ${t[0].title} » sera supprimé définitivement du téléphone. Android vous demandera de confirmer."
+                else "${t.size} fichiers seront supprimés définitivement du téléphone.",
+                color = TextHi
+            )
+        },
+        confirmButton = { TextButton(onClick = { vm.confirmDelete() }) { Text("Supprimer", color = Orange, fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = { vm.cancelDelete() }) { Text("Annuler", color = TextLo) } }
+    )
+}
+
+// ===================================================================== AJOUT À UNE PLAYLIST DEPUIS LA BIBLIOTHÈQUE
+
+@Composable
+fun TracksPickerSheet(vm: MainViewModel, playlistId: Long) {
+    val playlist = vm.playlists.firstOrNull { it.id == playlistId } ?: return
+    var q by remember { mutableStateOf("") }
+    var selected by remember { mutableStateOf(setOf<Long>()) }
+    val already = playlist.trackIds.toSet()
+    val all = vm.tracks
+    val list = remember(q, all) {
+        val s = q.trim().lowercase()
+        if (s.isEmpty()) all else all.filter {
+            it.title.lowercase().contains(s) || it.artist.lowercase().contains(s) || it.album.lowercase().contains(s)
+        }
+    }
+    ModalBottomSheet(
+        onDismissRequest = { vm.pickerPlaylist = null },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = SheetBg
+    ) {
+        Column(Modifier.navigationBarsPadding()) {
+            Text(
+                "Ajouter à « ${playlist.name} »",
+                color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp,
+                modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp)
+            )
+            TextField(
+                value = q,
+                onValueChange = { q = it },
+                placeholder = { Text("Rechercher un titre…", color = TextLo) },
+                leadingIcon = { Icon(Icons.Rounded.Search, null, tint = TextLo) },
+                singleLine = true,
+                shape = RoundedCornerShape(26.dp),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.White.copy(alpha = 0.09f),
+                    unfocusedContainerColor = Color.White.copy(alpha = 0.07f),
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    cursorColor = Magenta,
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White
+                ),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)
+            )
+            LazyColumn(Modifier.heightIn(max = 460.dp)) {
+                itemsIndexed(list, key = { _, t -> t.id }) { _, t ->
+                    val done = t.id in already
+                    val on = done || t.id in selected
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !done) {
+                                selected = if (t.id in selected) selected - t.id else selected + t.id
+                            }
+                            .padding(horizontal = 14.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = on,
+                            onCheckedChange = null,
+                            enabled = !done,
+                            colors = CheckboxDefaults.colors(checkedColor = Magenta, uncheckedColor = TextLo)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        TrackArt(t, Modifier.size(44.dp), RoundedCornerShape(10.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(t.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (done) "Déjà dans la playlist" else t.artist, color = TextLo, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                GlassButton("Tout (${list.size})", Icons.Rounded.Add, Modifier.weight(1f)) {
+                    selected = list.map { it.id }.filter { it !in already }.toSet()
+                }
+                GradientButton("Ajouter (${selected.size})", Icons.Rounded.Add, Modifier.weight(1f)) {
+                    if (selected.isNotEmpty()) vm.addManyToPlaylist(playlistId, all.filter { it.id in selected })
+                    vm.pickerPlaylist = null
+                }
+            }
         }
     }
 }

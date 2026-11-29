@@ -499,6 +499,16 @@ fun TrackRow(
                     leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) },
                     onClick = { menu = false; vm.hideTrack(track.id) }
                 )
+                DropdownMenuItem(
+                    text = { Text("Masquer le dossier") },
+                    leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) },
+                    onClick = { menu = false; vm.setFolderHidden(track.folderPath, true) }
+                )
+                DropdownMenuItem(
+                    text = { Text("Supprimer du téléphone", color = Orange) },
+                    leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = Orange) },
+                    onClick = { menu = false; vm.askDelete(track) }
+                )
                 if (onRemove != null) {
                     DropdownMenuItem(
                         text = { Text("Retirer de la playlist") },

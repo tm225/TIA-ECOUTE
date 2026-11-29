@@ -284,7 +284,7 @@ private fun EmptyLibrary(vm: MainViewModel) {
 
 @Composable
 fun LibraryScreen(vm: MainViewModel) {
-    var sub by remember { mutableIntStateOf(0) }
+    val sub = vm.libSub
     var sortMenu by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(
@@ -306,7 +306,7 @@ fun LibraryScreen(vm: MainViewModel) {
                         DropdownMenuItem(
                             text = { Text(m.label, color = if (vm.sort == m) Cyan else Color.Unspecified) },
                             trailingIcon = { if (vm.sort == m) Icon(Icons.Rounded.Check, null, tint = Cyan) },
-                            onClick = { vm.sort = m; sortMenu = false; sub = 0 }
+                            onClick = { vm.updateSort(m); sortMenu = false; vm.updateLibSub(0) }
                         )
                     }
                 }
@@ -315,7 +315,7 @@ fun LibraryScreen(vm: MainViewModel) {
         // Recherche
         TextField(
             value = vm.query,
-            onValueChange = { vm.query = it; if (it.isNotEmpty()) sub = 0 },
+            onValueChange = { vm.query = it; if (it.isNotEmpty()) vm.updateLibSub(0) },
             placeholder = { Text("Titre, artiste, album…", color = TextLo) },
             leadingIcon = { Icon(Icons.Rounded.Search, null, tint = TextLo) },
             trailingIcon = {
@@ -342,7 +342,7 @@ fun LibraryScreen(vm: MainViewModel) {
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             val names = listOf("Titres", "Albums", "Artistes", "Dossiers")
-            items(names.size) { i -> Pill(names[i], sub == i, { sub = i }) }
+            items(names.size) { i -> Pill(names[i], sub == i, { vm.updateLibSub(i) }) }
         }
         Spacer(Modifier.height(8.dp))
 
@@ -395,14 +395,19 @@ fun LibraryScreen(vm: MainViewModel) {
                 }
             }
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp)) {
-                itemsIndexed(vm.folders, key = { _, f -> f.name }) { i, f ->
+                itemsIndexed(vm.folders, key = { _, f -> f.path }) { i, f ->
                     ListRow(
                         art = f.tracks.first(),
                         circle = false,
                         title = f.name,
                         subtitle = "${f.tracks.size} titre(s)",
-                        modifier = Modifier.appear(i)
-                    ) { vm.detail = Detail.Folder(f.name) }
+                        modifier = Modifier.appear(i),
+                        trailing = {
+                            IconButton(onClick = { vm.setFolderHidden(f.path, true) }) {
+                                Icon(Icons.Rounded.VisibilityOff, "Masquer le dossier", tint = TextLo)
+                            }
+                        }
+                    ) { vm.detail = Detail.Folder(f.path, f.name) }
                 }
             }
         }
@@ -432,10 +437,11 @@ private fun ListRow(
     title: String,
     subtitle: String,
     modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
     Row(
-        modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp),
+        modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 20.dp, end = if (trailing != null) 6.dp else 20.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         TrackArt(art, Modifier.size(56.dp), if (circle) CircleShape else RoundedCornerShape(16.dp))
@@ -444,6 +450,7 @@ private fun ListRow(
             Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitle, color = TextLo, fontSize = 13.sp)
         }
+        if (trailing != null) trailing()
     }
 }
 
@@ -567,7 +574,7 @@ fun DetailScreen(vm: MainViewModel, d: Detail) {
             Triple(d.name, l.firstOrNull()?.artist ?: "", l)
         }
         is Detail.Artist -> Triple(d.name, "Artiste", vm.tracks.filter { it.artist == d.name })
-        is Detail.Folder -> Triple(d.name, "Dossier", vm.tracks.filter { it.folder == d.name })
+        is Detail.Folder -> Triple(d.name, "Dossier", vm.tracks.filter { it.folderPath == d.path })
         is Detail.PlaylistD -> Triple(playlist?.name ?: "Playlist", "Playlist", playlist?.let { vm.playlistTracks(it) } ?: emptyList())
         Detail.Favorites -> Triple("Favoris", "Vos coups de cœur", vm.favoriteTracks)
         Detail.MostPlayed -> Triple("Les plus écoutés", "Selon votre historique", vm.mostPlayed)
@@ -615,6 +622,12 @@ fun DetailScreen(vm: MainViewModel, d: Detail) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         GradientButton("Lire", Icons.Rounded.PlayArrow, Modifier.weight(1f)) { vm.play(list, 0, false) }
                         GlassButton("Aléatoire", Icons.Rounded.Shuffle, Modifier.weight(1f)) { vm.playShuffled(list) }
+                    }
+                    if (playlist != null) {
+                        Spacer(Modifier.height(10.dp))
+                        GradientButton("Ajouter des titres de la bibliothèque", Icons.Rounded.Add, Modifier.fillMaxWidth(), WarmBrush) {
+                            vm.pickerPlaylist = playlist.id
+                        }
                     }
                     Spacer(Modifier.height(10.dp))
                 }

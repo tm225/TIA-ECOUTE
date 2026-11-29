@@ -24,7 +24,12 @@ class Prefs(ctx: Context) {
             (0 until arr.length()).map { i ->
                 val o = arr.getJSONObject(i)
                 val ids = o.getJSONArray("t")
-                Playlist(o.getLong("id"), o.getString("n"), (0 until ids.length()).map { ids.getLong(it) })
+                val ks = o.optJSONArray("k")
+                Playlist(
+                    o.getLong("id"), o.getString("n"),
+                    (0 until ids.length()).map { ids.getLong(it) },
+                    if (ks == null) emptyList() else (0 until ks.length()).map { ks.getString(it) }
+                )
             }
         } catch (_: Exception) {
             emptyList()
@@ -36,7 +41,9 @@ class Prefs(ctx: Context) {
         list.forEach { p ->
             val ids = JSONArray()
             p.trackIds.forEach { ids.put(it) }
-            arr.put(JSONObject().put("id", p.id).put("n", p.name).put("t", ids))
+            val ks = JSONArray()
+            p.keys.forEach { ks.put(it) }
+            arr.put(JSONObject().put("id", p.id).put("n", p.name).put("t", ids).put("k", ks))
         }
         sp.edit().putString("playlists", arr.toString()).apply()
     }
@@ -141,4 +148,24 @@ class Prefs(ctx: Context) {
     var live: Boolean
         get() = sp.getBoolean("live", false)
         set(v) { sp.edit().putBoolean("live", v).apply() }
+
+    // --- Lecture et affichage mémorisés
+    var speed: Float
+        get() = sp.getFloat("speed", 1f)
+        set(v) { sp.edit().putFloat("speed", v).apply() }
+    var shuffle: Boolean
+        get() = sp.getBoolean("shuffle", false)
+        set(v) { sp.edit().putBoolean("shuffle", v).apply() }
+    var repeat: Int
+        get() = sp.getInt("repeat", 0)
+        set(v) { sp.edit().putInt("repeat", v).apply() }
+    var sortMode: String
+        get() = sp.getString("sort", "TITLE") ?: "TITLE"
+        set(v) { sp.edit().putString("sort", v).apply() }
+    var libSub: Int
+        get() = sp.getInt("lib_sub", 0)
+        set(v) { sp.edit().putInt("lib_sub", v).apply() }
+    var tab: Int
+        get() = sp.getInt("tab", 0)
+        set(v) { sp.edit().putInt("tab", v).apply() }
 }

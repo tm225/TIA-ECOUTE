@@ -125,6 +125,8 @@ fun TiaRoot(vm: MainViewModel, requestPermission: () -> Unit) {
 
     if (vm.showQueue) QueueSheet(vm)
     if (vm.showEq) EqSheet(vm)
+    if (vm.deleteTargets.isNotEmpty()) DeleteDialog(vm)
+    vm.pickerPlaylist?.let { TracksPickerSheet(vm, it) }
     if (vm.showBoost) BoostSheet(vm)
     if (vm.showStyles) DiscStyleSheet(vm)
     if (vm.showSleep) SleepDialog(vm)
@@ -150,7 +152,7 @@ private fun BottomBar(vm: MainViewModel) {
                 Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(16.dp))
-                    .clickable { vm.tab = i; vm.detail = null }
+                    .clickable { vm.selectTab(i) }
                     .padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {

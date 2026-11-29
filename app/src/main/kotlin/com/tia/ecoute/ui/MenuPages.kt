@@ -244,12 +244,12 @@ fun HiddenPage(vm: MainViewModel) {
     PageFrame(vm, "Fichiers et dossiers masqués") {
         Label("DOSSIERS (activé = masqué)")
         if (vm.allFolders.isEmpty()) Text("Aucun dossier détecté.", color = TextLo, fontSize = 14.sp)
-        vm.allFolders.forEach { (name, count) ->
-            SwitchRow(name, "$count titre(s)", name in vm.hiddenFolders) { vm.setFolderHidden(name, it) }
+        vm.allFolders.forEach { f ->
+            SwitchRow(f.name, "${f.tracks.size} titre(s) • ${f.path}", f.path in vm.hiddenFolders) { vm.setFolderHidden(f.path, it) }
         }
         Label("FICHIERS MASQUÉS")
         if (vm.hiddenTracks.isEmpty()) {
-            Text("Aucun fichier masqué. Utilisez ⋮ → « Masquer ce fichier » sur un titre.", color = TextLo, fontSize = 14.sp)
+            Text("Aucun fichier masqué. Utilisez ⋮ → « Masquer ce fichier » ou « Masquer le dossier » sur un titre.", color = TextLo, fontSize = 14.sp)
         }
         vm.hiddenTracks.forEach { t ->
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

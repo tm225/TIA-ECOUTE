@@ -11,6 +11,12 @@ mini-lecteur, file d'attente, aléatoire / répétition, vitesse, minuteur de ve
 suit la progression, CD irisé, cassette, pochette + vinyle, néon radial. Le disque réagit à la musique (tempo propre à
 chaque titre, ou son réel si vous activez « Disque synchronisé sur le son réel » ; seul le niveau sonore est lu).
 
+**Mémoire** : thème, design du disque, vitesse, aléatoire, répétition, tri, onglets, égaliseur, volume, réglages, favoris,
+playlists (retrouvées même si Android change l'identifiant d'un fichier) et dossiers masqués sont conservés.
+**Playlists** : ajout de plusieurs titres d'un coup depuis la bibliothèque. **Suppression** de fichiers depuis la
+bibliothèque ou la file d'attente (confirmation Android). **Masquage** de n'importe quel dossier de musique.
+**11 designs de disque.**
+
 **Menu** : Thèmes (6 ambiances), Widgets, Égaliseur, Amplificateur de volume, Minuterie de sommeil, Mode conduite,
 Paramètres, Fichiers et dossiers masqués, Paramètres de lecture, À propos.
 
