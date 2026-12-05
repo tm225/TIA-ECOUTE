@@ -67,6 +67,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -349,6 +350,7 @@ fun LibraryScreen(vm: MainViewModel) {
         when (sub) {
             0 -> {
                 val list = vm.visibleTracks
+                SideEffect { vm.selectableList = list }
                 if (list.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(if (vm.query.isNotEmpty()) "Aucun résultat" else "Aucun titre", color = TextLo)
@@ -582,6 +584,7 @@ fun DetailScreen(vm: MainViewModel, d: Detail) {
         Detail.RecentPlayed -> Triple("Écoutés récemment", "Historique", vm.recentlyPlayed)
     }
 
+    SideEffect { vm.selectableList = list }
     Column(
         Modifier.fillMaxSize().background(Navy).statusBarsPadding()
     ) {

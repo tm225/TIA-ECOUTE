@@ -76,6 +76,7 @@ fun TiaRoot(vm: MainViewModel, requestPermission: () -> Unit) {
     BackHandler(enabled = vm.page != null) { vm.page = null }
     BackHandler(enabled = vm.nowPlayingOpen) { vm.nowPlayingOpen = false }
     BackHandler(enabled = vm.driveMode) { vm.driveMode = false }
+    BackHandler(enabled = vm.selection.isNotEmpty()) { vm.clearSelection() }
 
     Box(Modifier.fillMaxSize().background(Navy)) {
         AnimatedBackdrop(accent)
@@ -102,6 +103,8 @@ fun TiaRoot(vm: MainViewModel, requestPermission: () -> Unit) {
                 ) { MiniPlayer(vm) }
                 BottomBar(vm)
             }
+
+            SelectionBar(vm, Modifier.align(Alignment.TopCenter))
 
             AnimatedVisibility(
                 visible = vm.nowPlayingOpen && vm.current != null,
@@ -132,7 +135,7 @@ fun TiaRoot(vm: MainViewModel, requestPermission: () -> Unit) {
     if (vm.showSleep) SleepDialog(vm)
     if (vm.showSpeed) SpeedDialog(vm)
     if (vm.showNewPlaylist) NewPlaylistDialog(vm)
-    vm.playlistTarget?.let { PlaylistPickerDialog(vm, it) }
+    if (vm.playlistTargets.isNotEmpty()) PlaylistPickerDialog(vm, vm.playlistTargets)
 }
 
 @Composable

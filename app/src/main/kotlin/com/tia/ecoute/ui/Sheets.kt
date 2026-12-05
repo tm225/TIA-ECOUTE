@@ -322,7 +322,7 @@ fun NewPlaylistDialog(vm: MainViewModel) {
 }
 
 @Composable
-fun PlaylistPickerDialog(vm: MainViewModel, track: Track) {
+fun PlaylistPickerDialog(vm: MainViewModel, tracks: List<Track>) {
     var creating by remember { mutableStateOf(false) }
     if (creating) {
         TextPromptDialog(
@@ -330,14 +330,20 @@ fun PlaylistPickerDialog(vm: MainViewModel, track: Track) {
             initial = "",
             confirmLabel = "Créer et ajouter",
             onDismiss = { creating = false },
-            onConfirm = { vm.createPlaylist(it, track); creating = false; vm.playlistTarget = null }
+            onConfirm = {
+                val id = vm.createPlaylist(it, tracks.firstOrNull())
+                vm.addManyToPlaylist(id, tracks)
+                creating = false
+                vm.playlistTargets = emptyList()
+                vm.clearSelection()
+            }
         )
         return
     }
     AlertDialog(
         onDismissRequest = { vm.playlistTarget = null },
         containerColor = dialogBg,
-        title = { Text("Ajouter à une playlist", color = Color.White, fontWeight = FontWeight.Bold) },
+        title = { Text(if (tracks.size > 1) "Ajouter ${tracks.size} titres à une playlist" else "Ajouter à une playlist", color = Color.White, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                 Row(
@@ -357,7 +363,7 @@ fun PlaylistPickerDialog(vm: MainViewModel, track: Track) {
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .clickable { vm.addToPlaylist(p.id, track); vm.playlistTarget = null }
+                            .clickable { vm.addManyToPlaylist(p.id, tracks); vm.playlistTargets = emptyList(); vm.clearSelection() }
                             .padding(vertical = 12.dp, horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {

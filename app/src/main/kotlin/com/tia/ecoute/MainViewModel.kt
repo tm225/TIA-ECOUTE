@@ -172,7 +172,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- État de l'interface
     var tab by mutableIntStateOf(prefs.tab)
 
-    fun selectTab(i: Int) { tab = i; detail = null; prefs.tab = i }
+    fun selectTab(i: Int) { tab = i; detail = null; prefs.tab = i; selection = emptySet() }
     var detail by mutableStateOf<Detail?>(null)
     var nowPlayingOpen by mutableStateOf(false)
     var showQueue by mutableStateOf(false)
@@ -180,7 +180,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var showSleep by mutableStateOf(false)
     var showSpeed by mutableStateOf(false)
     var showNewPlaylist by mutableStateOf(false)
-    var playlistTarget by mutableStateOf<Track?>(null)
+    var playlistTargets by mutableStateOf<List<Track>>(emptyList())
+    var playlistTarget: Track?
+        get() = playlistTargets.firstOrNull()
+        set(v) { playlistTargets = listOfNotNull(v) }
     var page by mutableStateOf<String?>(null)
     var driveMode by mutableStateOf(false)
     var showBoost by mutableStateOf(false)
@@ -281,8 +284,70 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         prefs.savePlaylists(playlists)
         hiddenIds = hiddenIds - ids
         prefs.saveHiddenIds(hiddenIds)
+        selection = emptySet()
         rawTracks = rawTracks.filter { it.id !in ids }
         refresh()
+    }
+
+    // ---------------------------------------------------------------- Sélection multiple
+    var selection by mutableStateOf<Set<Long>>(emptySet())
+        private set
+    var selectableList: List<Track> = emptyList()
+
+    val selectedTracks: List<Track>
+        get() {
+            val base = if (selectableList.isNotEmpty()) selectableList else tracks
+            val inList = base.filter { it.id in selection }
+            return if (inList.size == selection.size) inList else tracks.filter { it.id in selection }
+        }
+
+    fun toggleSelect(id: Long) { selection = if (id in selection) selection - id else selection + id }
+    fun selectAll(list: List<Track>) { selection = list.map { it.id }.toSet() }
+    fun clearSelection() { selection = emptySet() }
+
+    fun playSelected() {
+        val l = selectedTracks
+        if (l.isNotEmpty()) { play(l, 0); clearSelection() }
+    }
+
+    fun playNextSelected() {
+        val c = controller ?: return
+        val l = selectedTracks
+        if (l.isEmpty()) return
+        if (c.mediaItemCount == 0) play(l, 0) else c.addMediaItems(c.currentMediaItemIndex + 1, l.map { it.toMediaItem() })
+        clearSelection()
+    }
+
+    fun enqueueSelected() {
+        val c = controller ?: return
+        val l = selectedTracks
+        if (l.isEmpty()) return
+        if (c.mediaItemCount == 0) play(l, 0) else c.addMediaItems(l.map { it.toMediaItem() })
+        clearSelection()
+    }
+
+    fun favoriteSelected() {
+        val ids = selection
+        if (ids.isEmpty()) return
+        favorites = if (ids.all { it in favorites }) favorites - ids else favorites + ids
+        prefs.saveFavorites(favorites)
+        clearSelection()
+    }
+
+    fun hideSelected() {
+        hiddenIds = hiddenIds + selection
+        prefs.saveHiddenIds(hiddenIds)
+        clearSelection()
+    }
+
+    fun askDeleteSelected() {
+        val l = selectedTracks
+        if (l.isNotEmpty()) deleteTargets = l
+    }
+
+    fun removeSelectedFromPlaylist(playlistId: Long) {
+        selection.toList().forEach { removeFromPlaylist(playlistId, it) }
+        clearSelection()
     }
 
     fun hideTrack(id: Long) {

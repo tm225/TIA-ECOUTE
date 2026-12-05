@@ -17,6 +17,8 @@ playlists (retrouvées même si Android change l'identifiant d'un fichier) et do
 bibliothèque ou la file d'attente (confirmation Android). **Masquage** de n'importe quel dossier de musique.
 **11 designs de disque.**
 
+**Sélection multiple** : appui long sur un titre, puis cochez-en d'autres. Barre d'actions : Lire, Ensuite, File, Favoris, Playlist, Retirer (dans une playlist), Partager, Masquer, Supprimer ; « Tout » sélectionne toute la liste affichée.
+
 **Menu** : Thèmes (6 ambiances), Widgets, Égaliseur, Amplificateur de volume, Minuterie de sommeil, Mode conduite,
 Paramètres, Fichiers et dossiers masqués, Paramètres de lecture, À propos.
 

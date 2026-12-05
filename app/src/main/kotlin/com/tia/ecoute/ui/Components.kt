@@ -21,6 +21,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +50,8 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -135,6 +138,22 @@ fun shareTrack(ctx: Context, t: Track) {
 
 fun hsvColor(h: Float, s: Float, v: Float): Color =
     Color(android.graphics.Color.HSVToColor(floatArrayOf(h, s, v)))
+
+fun shareTracks(ctx: Context, list: List<Track>) {
+    if (list.size == 1) {
+        shareTrack(ctx, list[0])
+        return
+    }
+    try {
+        val i = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "audio/*"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(list.map { it.uri }))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        ctx.startActivity(Intent.createChooser(i, "Partager ${list.size} titres"))
+    } catch (_: Exception) {
+    }
+}
 
 fun fallbackBrush(id: Long): Brush {
     var h = ((id * 47L) % 360L).toFloat()
@@ -429,13 +448,27 @@ fun TrackRow(
     val ctx = LocalContext.current
     val isCurrent = vm.currentId == track.id
     var menu by remember { mutableStateOf(false) }
+    val selecting = vm.selection.isNotEmpty()
+    val selected = track.id in vm.selection
     Row(
         modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(start = 20.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+            .background(if (selected) Color.White.copy(alpha = 0.10f) else Color.Transparent)
+            .combinedClickable(
+                onClick = { if (vm.selection.isNotEmpty()) vm.toggleSelect(track.id) else onClick() },
+                onLongClick = { vm.toggleSelect(track.id) }
+            )
+            .padding(start = if (selecting) 8.dp else 20.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (selecting) {
+            Checkbox(
+                checked = selected,
+                onCheckedChange = null,
+                colors = CheckboxDefaults.colors(checkedColor = Magenta, uncheckedColor = TextLo)
+            )
+            Spacer(Modifier.width(8.dp))
+        }
         TrackArt(track, Modifier.size(54.dp), RoundedCornerShape(14.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
@@ -462,7 +495,7 @@ fun TrackRow(
             Text(fmt(track.durationMs), color = TextLo, fontSize = 12.sp)
         }
         Box {
-            IconButton(onClick = { menu = true }) {
+            IconButton(onClick = { menu = true }, enabled = !selecting) {
                 Icon(Icons.Rounded.MoreVert, "Plus d'options", tint = TextLo)
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
